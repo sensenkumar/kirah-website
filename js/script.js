@@ -35,7 +35,10 @@ function kirahInit() {
 
   /* Animated stat counters */
   var counters = document.querySelectorAll('[data-count]');
-  if ('IntersectionObserver' in window && counters.length) {
+  /* The page already shows the final values; the count-up only plays when
+     the browser can watch scrolling and the visitor allows motion. */
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if ('IntersectionObserver' in window && counters.length && !reduceMotion) {
     var counterIO = new IntersectionObserver(function (entries) {
       entries.forEach(function (entry) {
         if (!entry.isIntersecting) return;
@@ -44,15 +47,21 @@ function kirahInit() {
         var suffix = el.getAttribute('data-suffix') || '';
         var duration = 1400;
         var start = null;
+        var done = false;
+        function show(value) { el.textContent = (target % 1 === 0 ? Math.round(value) : value.toFixed(1)) + suffix; }
+        function finish() { done = true; show(target); }
         function step(ts) {
+          if (done) return;
           if (!start) start = ts;
           var progress = Math.min((ts - start) / duration, 1);
-          var eased = 1 - Math.pow(1 - progress, 3);
-          var value = target * eased;
-          el.textContent = (target % 1 === 0 ? Math.round(value) : value.toFixed(1)) + suffix;
-          if (progress < 1) requestAnimationFrame(step);
+          if (progress >= 1) { finish(); return; }
+          show(target * (1 - Math.pow(1 - progress, 3)));
+          requestAnimationFrame(step);
         }
         requestAnimationFrame(step);
+        /* Backstop: if animation frames are paused (background tab, page
+           snapshot), still land on the real value instead of a frozen number. */
+        setTimeout(finish, duration + 150);
         counterIO.unobserve(el);
       });
     }, { threshold: 0.4 });
